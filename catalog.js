@@ -61,6 +61,21 @@ const SEAFOOD = new Set([
   "椒盐大虾", "锅包大虾", "香辣鱼块", "香煎鲈鱼", "爆炒花甲", "香酥大虾",
 ]);
 
+// 减脂餐：高蛋白或以蔬菜/豆腐为主、少油少糖即可适配减脂的菜。
+// 这里只做分类标记，菜仍保留在原来的烹饪分类中，不会重复出现在转盘里。
+const FAT_LOSS = new Set([
+  "虾仁豆腐蒸蛋", "清蒸生蚝蒜蓉", "清蒸螃蟹", "香菜炒牛肉",
+  "芹菜炒牛肉", "蒜香大虾", "鸡蛋", "炒娃娃菜",
+  "西兰花炒虾仁", "手撕包菜", "番茄炒蛋", "青椒炒杏鲍菇",
+  "清炒四季豆", "毛豆炒香干", "口蘑鸡胸肉", "香辣小炒鸡腿肉",
+  "芦笋炒虾仁", "爆炒花甲", "家常酸辣汤", "冬瓜丸子汤",
+  "羊肚菌素汤", "百香果酸汤牛肉", "白菜豆腐粉丝煲", "娃娃菜炖豆腐",
+  "葱油焖鸡", "酱汁豆腐", "葱烧豆腐", "豆腐烧萝卜丝",
+  "肉末滑蛋豆腐", "嫩煎鸡排", "香煎鲈鱼", "口蘑鸡腿",
+  "茶叶蛋", "酸辣腌萝卜", "皮蛋拌黄瓜", "西兰花拌木耳",
+  "酸甜大拌菜", "蚝油生菜", "蔬菜卷", "豆浆",
+]);
+
 const SEASONAL_SOUPS = [
   { name: "春季汤", color: "#47766d", dishes: ["山药排骨汤", "羊肚菌素汤"] },
   { name: "夏季汤", color: "#39747d", dishes: ["冬瓜丸子汤", "百香果酸汤牛肉"] },
@@ -75,6 +90,7 @@ const KNOWN_DISHES = new Set([
 const FILTERS = [
   { name: "全部", color: "#b9a88f" },
   { name: "已会", color: "#2f6b4f" },
+  { name: "减脂餐", color: "#2e7d5b" },
   ...COOKING_CATEGORIES.slice(0, 3),
   { name: "海鲜", color: "#286499" },
   ...COOKING_CATEGORIES.slice(3),
@@ -86,6 +102,7 @@ const ALL_DISHES = COOKING_CATEGORIES.flatMap(({name, color, dishes}) =>
     const categories = [name];
     if (SEAFOOD.has(dish)) categories.push("海鲜");
     if (KNOWN_DISHES.has(dish)) categories.push("已会");
+    if (FAT_LOSS.has(dish)) categories.push("减脂餐");
     const season = SEASONAL_SOUPS.find(filter => filter.dishes.includes(dish));
     if (season) categories.push(season.name);
     return { name: dish, categories, color };
