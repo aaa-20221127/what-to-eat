@@ -110,19 +110,28 @@ function renderCardQuantity(name) {
   }
   const add = quantityButton(name, 1);
   add.className = "add";
-  add.textContent = "＋ 选择";
+  add.textContent = "+";
   add.setAttribute("aria-label", "选择" + name);
   item.controls.replaceChildren(add);
 }
 
-function makeRecipe(dish) {
-  const slug = DISH_PHOTOS.get(dish.name);
-  const details = document.createElement("details");
-  details.className = "dish-recipe";
+const recipe = document.getElementById("recipe");
+const instructions = document.getElementById("instructions");
+const recipeAdd = document.getElementById("recipe-add");
+const favoriteKey = "what-to-eat-favorites";
+const favorites = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(favoriteKey) || "[]");
+  if (Array.isArray(saved)) saved.forEach(name => {
+    if (dishesByName.has(name)) favorites.add(name);
+  });
+} catch { /* Favorites remain available in memory. */ }
+let featured;
 
-  const summary = document.createElement("summary");
-  summary.textContent = "制作步骤";
-  summary.setAttribute("aria-label", dish.name + "的制作步骤");
+function showRecipe(dish) {
+  featured = dish;
+  const slug = DISH_PHOTOS.get(dish.name);
+  document.getElementById("recipe-name").textContent = dish.name;
   const steps = document.createElement("ol");
   for (const step of RECIPE_STEPS[slug]) {
     const item = document.createElement("li");
@@ -135,9 +144,23 @@ function makeRecipe(dish) {
   source.target = "_blank";
   source.rel = "noopener noreferrer";
   source.textContent = source.pathname === "/search/" ? "在下厨房查同款 ↗" : "查看参考菜谱 ↗";
-  details.append(summary, steps, source);
-  return details;
+  instructions.replaceChildren(makeImage(dish.name), steps, source);
+  instructions.scrollTop = 0;
+  recipeAdd.disabled = cart.get(dish.name) >= MAX_QUANTITY;
+  recipeAdd.textContent = recipeAdd.disabled ? "已达上限" : cart.has(dish.name) ? "再加一份" : "加入餐篮";
+  if (!recipe.open) recipe.showModal();
 }
+
+function surprise() {
+  const pool = ALL_DISHES.filter(dish => dish !== featured);
+  showRecipe(pool[Math.floor(Math.random() * pool.length)] || featured);
+}
+document.getElementById("surprise").onclick = surprise;
+document.getElementById("another").onclick = surprise;
+recipeAdd.onclick = () => {
+  updateQuantity(featured.name, 1);
+  recipe.close();
+};
 
 function makeDishCard(dish) {
   const card = document.createElement("article");
@@ -150,11 +173,33 @@ function makeDishCard(dish) {
   title.textContent = dish.name;
   const tags = document.createElement("p");
   tags.textContent = dish.categories.join(" · ");
-  heading.append(title, tags, makeRecipe(dish));
+  const preview = makeButton("", "preview");
+  preview.setAttribute("aria-label", "查看" + dish.name + "的制作步骤");
+  preview.append(makeImage(dish.name, true));
+  preview.onclick = () => showRecipe(dish);
+  const favorite = makeButton("", "favorite");
+  favorite.innerHTML = '<svg width="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M12 21C9 18 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-7 10-10 13Z"/></svg>';
+  favorite.setAttribute("aria-label", "收藏" + dish.name);
+  favorite.setAttribute("aria-pressed", favorites.has(dish.name));
+  favorite.onclick = () => {
+    if (favorites.has(dish.name)) favorites.delete(dish.name);
+    else favorites.add(dish.name);
+    favorite.setAttribute("aria-pressed", favorites.has(dish.name));
+    try { localStorage.setItem(favoriteKey, JSON.stringify([...favorites])); } catch {}
+    if (category === "收藏") {
+      const index = [...dishGrid.children].indexOf(card);
+      renderDishes();
+      const nearby = dishGrid.children[index] || dishGrid.lastElementChild;
+      nearby.querySelector("button")?.focus({ preventScroll: true });
+    }
+  };
+  const view = makeButton("看做法 ›", "view");
+  view.onclick = preview.onclick;
+  heading.append(title, tags);
   const controls = document.createElement("div");
   controls.className = "dish-controls";
-  info.append(heading, controls);
-  card.append(makeImage(dish.name, true), info);
+  info.append(view, controls);
+  card.append(preview, favorite, heading, info);
   dishCards.set(dish.name, { card, controls });
   renderCardQuantity(dish.name);
   return card;
@@ -163,15 +208,22 @@ function makeDishCard(dish) {
 function renderDishes() {
   const query = dishSearch.value.trim().toLowerCase();
   const matches = ALL_DISHES.filter(dish =>
-    (category === "全部" || dish.categories.includes(category)) &&
-    dish.name.toLowerCase().includes(query)
+    (category === "收藏" ? favorites.has(dish.name) : category === "全部" || dish.categories.includes(category)) &&
+    [dish.name, ...dish.categories].some(value => value.toLowerCase().includes(query))
   );
   menuCount.textContent = matches.length + " 道菜";
   dishCards.clear();
   if (!matches.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = "这个分类里没有找到这道菜。试试其他菜名或分类。";
+    empty.textContent = category === "收藏" && !favorites.size ? "点菜图上的爱心，把喜欢的菜收藏在这里。" : "没找到匹配的菜，换个关键词试试。";
+    const reset = makeButton("浏览全部菜品", "reset");
+    reset.onclick = () => {
+      dishSearch.value = "";
+      categoryButtons.firstElementChild.click();
+      dishSearch.focus({preventScroll: true});
+    };
+    empty.append(reset);
     dishGrid.replaceChildren(empty);
     return;
   }
@@ -179,7 +231,7 @@ function renderDishes() {
 }
 
 function renderCategories() {
-  for (const filter of FILTERS) {
+  for (const filter of [FILTERS[0], { name: "收藏" }, ...FILTERS.slice(1)]) {
     const button = makeButton(filter.name, "category");
     button.setAttribute("aria-pressed", String(filter.name === category));
     button.addEventListener("click", () => {
@@ -187,9 +239,9 @@ function renderCategories() {
       categoryButtons.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
       button.setAttribute("aria-pressed", "true");
       renderDishes();
-      if (categoryButtons.getBoundingClientRect().top <= 15) {
-        document.getElementById("menu").scrollIntoView();
-      }
+      categoryButtons.scrollLeft = button.offsetLeft - (categoryButtons.clientWidth - button.offsetWidth) / 2;
+      const menu = document.getElementById("menu");
+      if (menu.getBoundingClientRect().top < 0) menu.scrollIntoView();
     });
     categoryButtons.append(button);
   }
@@ -306,12 +358,19 @@ cartSheet.addEventListener("cancel", event => {
   if (submitting) event.preventDefault();
 });
 
-for (const dialog of [cartSheet, receipt]) {
+for (const dialog of [cartSheet, receipt, recipe]) {
+  dialog.addEventListener("click", event => {
+    if (event.target !== dialog || submitting) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  });
   dialog.querySelectorAll("[data-close]").forEach(button => {
     button.addEventListener("click", () => dialog.close());
   });
   dialog.addEventListener("close", () => {
-    if (cartSheet.open || receipt.open) return;
+    if (dialog === recipe || cartSheet.open || receipt.open) return;
     (returnFocus.disabled ? cartToggle : returnFocus).focus({ preventScroll: true });
   });
 }
+
